@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0A1628">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Warming Spiral</title>
+<link rel="manifest" href='data:application/manifest+json,{"name":"Warming Spiral","short_name":"Spiral","description":"Local warming spirals for any place on Earth","start_url":".","display":"standalone","background_color":"#0A1628","theme_color":"#0A1628","orientation":"portrait"}'>
+<style>
+:root{--bg:#0A1628;--surface:#121E30;--surface2:#1A3A5C;--text:#E8EDF2;--muted:#8A9BAE;--blue:#4A90D9;--lightblue:#87CEEB;--orange:#FF8C42;--red:#E63946}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+header{padding:16px 0 8px;flex-shrink:0}
+h1{font-size:24px;font-weight:700;letter-spacing:-0.5px}
+.subtitle{font-size:13px;color:var(--muted);margin-top:2px}
+.search-box{display:flex;gap:8px;margin:12px 0;flex-shrink:0}
+.search-input-wrap{flex:1}
+input[type="text"],input[type="number"]{width:100%;background:var(--surface);border:1px solid var(--surface2);border-radius:12px;padding:12px 16px;color:var(--text);font-size:16px;outline:none}
+input:focus{border-color:var(--blue)}
+input::placeholder{color:var(--muted)}
+button{background:var(--blue);color:var(--bg);border:none;border-radius:12px;padding:0 18px;font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;min-width:48px;min-height:48px}
+button:active{transform:scale(0.95)}
+button.secondary{background:var(--surface2);color:var(--lightblue)}
+.coord-row{display:none;gap:8px;margin-bottom:8px;flex-shrink:0}
+.coord-row.visible{display:flex}
+.coord-row input{flex:1}
+.results{display:none;background:var(--surface);border:1px solid var(--surface2);border-radius:12px;margin-bottom:8px;max-height:200px;overflow-y:auto;flex-shrink:0}
+.results.visible{display:block}
+.result-item{padding:12px 16px;cursor:pointer;border-bottom:1px solid var(--surface2)}
+.result-item:last-child{border-bottom:none}
+.result-item:active{background:var(--surface2)}
+.result-item .name{font-weight:600;font-size:15px}
+.result-item .detail{font-size:12px;color:var(--muted)}
+main{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.state-view{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--muted);gap:12px;padding:20px}
+.state-view .big-icon{font-size:56px;opacity:0.3}
+.state-view p{font-size:15px;line-height:1.5}
+.spinner{width:36px;height:36px;border:3px solid var(--surface2);border-top-color:var(--blue);border-radius:50%;animation:spin 0.8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.error-text{color:var(--red);font-size:14px;line-height:1.5}
+#spiral-view{display:none;flex:1;flex-direction:column;min-height:0}
+#spiral-view.visible{display:flex}
+.location-info{text-align:center;padding:4px 0 8px;flex-shrink:0}
+.location-name{font-size:18px;font-weight:600}
+.location-meta{font-size:12px;color:var(--muted);margin-top:2px}
+.canvas-wrap{flex:1;position:relative;min-height:0}
+#spiral-canvas{width:100%;height:100%;display:block}
+.stats-row{display:flex;justify-content:space-around;padding:8px 0;flex-shrink:0}
+.stat{text-align:center}
+.stat-value{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px}
+.stat-value.warm{color:var(--red)}
+.stat-value.cool{color:var(--blue)}
+.controls{flex-shrink:0;padding-top:4px}
+.scrubber{width:100%;-webkit-appearance:none;appearance:none;height:6px;border-radius:3px;background:var(--surface2);outline:none;margin:8px 0 12px}
+.scrubber::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--orange);cursor:pointer;border:3px solid var(--bg);box-shadow:0 0 8px rgba(255,140,66,0.5)}
+.button-row{display:flex;justify-content:space-around;align-items:center;padding-bottom:8px}
+.play-btn{width:60px;height:60px;border-radius:50%;font-size:24px;background:var(--blue)}
+.toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--surface2);color:var(--text);padding:10px 20px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity 0.3s,transform 0.3s;z-index:100;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+footer{text-align:center;font-size:11px;color:var(--muted);padding:8px 0;flex-shrink:0;opacity:0.6}
+</style>
+</head>
+<body>
+<header>
+<h1>Warming Spiral</h1>
+<div class="subtitle">Local temperature anomalies &middot; 1940&ndash;today &middot; data: Open-Meteo ERA5</div>
+</header>
+<div class="search-box">
+<div class="search-input-wrap">
+<input type="text" id="search-input" placeholder="City or place name..." autocomplete="off" autocorrect="off" spellcheck="false">
+</div>
+<button id="search-btn" title="Search">&#128269;</button>
+<button id="coord-toggle" class="secondary" title="Coordinates">&#205166;</button>
+</div>
+<div class="coord-row" id="coord-row">
+<input type="number" id="lat-input" placeholder="Latitude" step="any">
+<input type="number" id="lon-input" placeholder="Longitude" step="any">
+<button id="coord-go">Go</button>
+</div>
+<div class="results" id="results"></div>
+<main>
+<div class="state-view" id="idle-view">
+<div class="big-icon">&#127760;</div>
+<p>Search for a place or enter coordinates<br>to see its warming spiral.</p>
+</div>
+<div class="state-view" id="loading-view" style="display:none">
+<div class="spinner"></div>
+<p id="loading-text">Fetching data...</p>
+</div>
+<div class="state-view" id="error-view" style="display:none">
+<div class="big-icon">&#9888;&#65039;</div>
+<p class="error-text" id="error-text"></p>
+<button class="secondary" onclick="showIdle()" style="margin-top:8px;font-size:14px;padding:10px 20px">Try again</button>
+</div>
+<div id="spiral-view">
+<div class="location-info">
+<div class="location-name" id="location-name"></div>
+<div class="location-meta" id="location-meta"></div>
+</div>
+<div class="canvas-wrap">
+<canvas id="spiral-canvas"></canvas>
+</div>
+<div class="stats-row">
+<div class="stat"><div class="stat-value" id="stat-year">--</div><div class="stat-label">Year</div></div>
+<div class="stat"><div class="stat-value" id="stat-anomaly">--</div><div class="stat-label">Anomaly</div></div>
+<div class="stat"><div class="stat-value" id="stat-absolute">--</div><div class="stat-label">Mean temp</div></div>
+</div>
+<div class="controls">
+<input type="range" class="scrubber" id="scrubber" min="0" max="1000" value="0">
+<div class="button-row">
+<button class="secondary" id="reset-btn" title="Reset">&#8634;</button>
+<button class="play-btn" id="play-btn" title="Play/Pause">&#9654;</button>
+<button class="secondary" id="share-btn" title="Share">&#8599;</button>
+</div>
+</div>
+</div>
+</main>
+<footer>Powered by Open-Meteo &middot; ERA5 reanalysis &middot; Baseline: first 30 years of data</footer>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+var spiralData=null;var animationProgress=0;var isPlaying=false;var animationFrame=null;var lastFrameTime=0;var ANIMATION_DURATION_MS=10000;
+function $(id){return document.getElementById(id)}
+var searchInput=$('search-input');var searchBtn=$('search-btn');var coordToggle=$('coord-toggle');var coordRow=$('coord-row');var latInput=$('lat-input');var lonInput=$('lon-input');var coordGo=$('coord-go');var resultsDiv=$('results');var idleView=$('idle-view');var loadingView=$('loading-view');var loadingText=$('loading-text');var errorView=$('error-view');var errorText=$('error-text');var spiralView=$('spiral-view');var canvas=$('spiral-canvas');var ctx=canvas.getContext('2d');var scrubber=$('scrubber');var playBtn=$('play-btn');var resetBtn=$('reset-btn');var shareBtn=$('share-btn');var toast=$('toast');
+function showToast(msg){toast.textContent=msg;toast.classList.add('show');setTimeout(function(){toast.classList.remove('show')},2500)}
+function showIdle(){idleView.style.display='flex';loadingView.style.display='none';errorView.style.display='none';spiralView.classList.remove('visible');resultsDiv.classList.remove('visible')}
+function showLoading(msg){idleView.style.display='none';loadingView.style.display='flex';errorView.style.display='none';spiralView.classList.remove('visible');resultsDiv.classList.remove('visible');loadingText.textContent=msg}
+function showError(msg){idleView.style.display='none';loadingView.style.display='none';errorView.style.display='flex';spiralView.classList.remove('visible');errorText.textContent=msg}
+function showSpiral(){idleView.style.display='none';loadingView.style.display='none';errorView.style.display='none';spiralView.classList.add('visible');requestAnimationFrame(resizeCanvas)}
+function searchLocations(query){var url='https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(query)+'&count=8&language=en&format=json';return fetch(url).then(function(resp){if(!resp.ok)throw new Error('Location search failed');return resp.json()}).then(function(data){return data.results||[]})}
+function fetchDailyTemps(lat,lon){var startYear=1940;var endYear=new Date().getFullYear()-1;var url='https://archive-api.open-meteo.com/v1/archive?latitude='+lat+'&longitude='+lon+'&start_date='+startYear+'-01-01&end_date='+endYear+'-12-31&daily=temperature_2m_mean&timezone=UTC';return fetch(url).then(function(resp){if(!resp.ok)throw new Error('Temperature data fetch failed (HTTP '+resp.status+')');return resp.json()})}
+function processSpiralData(raw,locationName,lat,lon){
+var daily=raw.daily;
+if(!daily||!daily.time||!daily.temperature_2m_mean){throw new Error('No data available for this location. Try a different place.')}
+var monthlySums={};var monthlyCounts={};var times=daily.time;var temps=daily.temperature_2m_mean;
+for(var i=0;i<times.length;i++){var t=temps[i];if(t===null||t===undefined)continue;var monthKey=times[i].substring(0,7);if(!monthlySums[monthKey]){monthlySums[monthKey]=0;monthlyCounts[monthKey]=0}monthlySums[monthKey]+=t;monthlyCounts[monthKey]++}
+var monthly=[];var keys=Object.keys(monthlySums).sort();
+for(var k=0;k<keys.length;k++){var key=keys[k];if(monthlyCounts[key]<15)continue;var year=parseInt(key.substring(0,4),10);var month=parseInt(key.substring(5,7),10);monthly.push({year:year,month:month,avg:monthlySums[key]/monthlyCounts[key]})}
+if(monthly.length<120){throw new Error('Not enough data for this location (need at least 10 years).')}
+var baselineStart=monthly[0].year;var baselineEnd=baselineStart+29;var baselineByMonth={};
+for(var j=0;j<monthly.length;j++){var m=monthly[j];if(m.year>=baselineStart&&m.year<=baselineEnd){if(!baselineByMonth[m.month])baselineByMonth[m.month]=[];baselineByMonth[m.month].push(m.avg)}}
+var baselineMeans={};for(var mo in baselineByMonth){var arr=baselineByMonth[mo];var sum=0;for(var x=0;x<arr.length;x++)sum+=arr[x];baselineMeans[mo]=sum/arr.length}
+var points=monthly.map(function(m){var baseline=baselineMeans[m.month]!==undefined?baselineMeans[m.month]:m.avg;return{year:m.year,month:m.month,anomaly:m.avg-baseline,absolute:m.avg}});
+var anomalies=points.map(function(p){return p.anomaly});
+return{locationName:locationName,latitude:lat,longitude:lon,points:points,baselinePeriod:baselineStart+'\u2013'+baselineEnd,minAnomaly:Math.min.apply(null,anomalies),maxAnomaly:Math.max.apply(null,anomalies)}}
+function resizeCanvas(){var wrap=canvas.parentElement;var dpr=window.devicePixelRatio||1;var w=wrap.clientWidth;var h=wrap.clientHeight;canvas.width=w*dpr;canvas.height=h*dpr;canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0);renderSpiral()}
+function anomalyColor(a,minA,maxA){var range=Math.max(maxA-minA,0.1);var t=Math.max(0,Math.min(1,(a-minA)/range));var stops=[[0.0,[74,144,217]],[0.3,[135,206,235]],[0.5,[255,209,102]],[0.7,[255,140,66]],[1.0,[230,57,70]]];for(var i=0;i<stops.length-1;i++){if(t>=stops[i][0]&&t<=stops[i+1][0]){var localT=(t-stops[i][0])/(stops[i+1][0]-stops[i][0]);var c1=stops[i][1],c2=stops[i+1][1];return'rgb('+Math.round(c1[0]+(c2[0]-c1[0])*localT)+','+Math.round(c1[1]+(c2[1]-c1[1])*localT)+','+Math.round(c1[2]+(c2[2]-c1[2])*localT)+')'}}return'rgb(230,57,70)'}
+function renderSpiral(){
+if(!spiralData)return;
+var W=canvas.clientWidth;var H=canvas.clientHeight;ctx.clearRect(0,0,W,H);
+var cx=W/2;var cy=H/2;var maxR=Math.min(W,H)*0.40;
+var points=spiralData.points;var n=points.length;var minA=spiralData.minAnomaly;var maxA=spiralData.maxAnomaly;var range=Math.max(maxA-minA,0.5);
+var innerR=maxR*0.08;
+function radiusFor(anomaly){var t=(anomaly-minA)/range;return innerR+t*(maxR-innerR)}
+ctx.strokeStyle='rgba(255,255,255,0.06)';ctx.lineWidth=1;var ringStep=range>3?1.0:0.5;var firstRing=Math.ceil(minA/ringStep)*ringStep;ctx.font='10px -apple-system,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+for(var a=firstRing;a<=maxA;a+=ringStep){var r=radiusFor(a);ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();ctx.fillStyle='rgba(255,255,255,0.25)';ctx.fillText((a>0?'+':'')+a.toFixed(1)+'\u00B0',cx,cy-r-8)}
+var monthLabels=['J','F','M','A','M','J','J','A','S','O','N','D'];var labelR=maxR*1.13;ctx.fillStyle='rgba(255,255,255,0.3)';ctx.font='11px -apple-system,sans-serif';
+for(var m=0;m<12;m++){var angle=(m/12)*Math.PI*2-Math.PI/2;var lx=cx+labelR*Math.cos(angle);var ly=cy+labelR*Math.sin(angle);ctx.fillText(monthLabels[m],lx,ly)}
+var visibleCount=Math.max(1,Math.floor(n*animationProgress));var startYear=points[0].year;ctx.lineCap='round';ctx.lineJoin='round';var prevX=null,prevY=null;
+for(var i=0;i<visibleCount;i++){var p=points[i];var totalMonths=(p.year-startYear)*12+(p.month-1);var ang=(totalMonths/12)*Math.PI*2-Math.PI/2;var rr=radiusFor(p.anomaly);var x=cx+rr*Math.cos(ang);var y=cy+rr*Math.sin(ang);if(prevX!==null){var color=anomalyColor(p.anomaly,minA,maxA);ctx.beginPath();ctx.moveTo(prevX,prevY);ctx.lineTo(x,y);ctx.strokeStyle=color;ctx.globalAlpha=0.15;ctx.lineWidth=10;ctx.stroke();ctx.globalAlpha=1.0;ctx.lineWidth=3;ctx.stroke()}prevX=x;prevY=y}
+ctx.globalAlpha=1.0;
+if(visibleCount>0&&visibleCount<=n){var lp=points[visibleCount-1];var ltm=(lp.year-startYear)*12+(lp.month-1);var lang=(ltm/12)*Math.PI*2-Math.PI/2;var lrr=radiusFor(lp.anomaly);var lx2=cx+lrr*Math.cos(lang);var ly2=cy+lrr*Math.sin(lang);ctx.beginPath();ctx.arc(lx2,ly2,12,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,0.15)';ctx.fill();ctx.beginPath();ctx.arc(lx2,ly2,5,0,Math.PI*2);ctx.fillStyle='#FFFFFF';ctx.fill()}
+ctx.fillStyle='rgba(255,255,255,0.2)';ctx.font='10px -apple-system,sans-serif';ctx.textAlign='center';ctx.fillText('baseline',cx,cy+3);
+var idx=Math.min(visibleCount-1,n-1);var current=points[idx];if(current){$('stat-year').textContent=current.year;var anomEl=$('stat-anomaly');anomEl.textContent=(current.anomaly>=0?'+':'')+current.anomaly.toFixed(2)+'\u00B0';anomEl.className='stat-value '+(current.anomaly>0.05?'warm':current.anomaly<-0.05?'cool':'');$('stat-absolute').textContent=current.absolute.toFixed(1)+'\u00B0'}}
+function animationLoop(timestamp){if(!isPlaying)return;if(!lastFrameTime)lastFrameTime=timestamp;var elapsed=timestamp-lastFrameTime;lastFrameTime=timestamp;animationProgress+=elapsed/ANIMATION_DURATION_MS;if(animationProgress>=1){animationProgress=1;isPlaying=false;playBtn.innerHTML='&#9654;'}scrubber.value=Math.round(animationProgress*1000);renderSpiral();if(isPlaying){animationFrame=requestAnimationFrame(animationLoop)}}
+function togglePlay(){if(!spiralData)return;if(isPlaying){isPlaying=false;cancelAnimationFrame(animationFrame);playBtn.innerHTML='&#9654;'}else{if(animationProgress>=1)animationProgress=0;isPlaying=true;lastFrameTime=0;playBtn.innerHTML='&#10074;&#10074;';animationFrame=requestAnimationFrame(animationLoop)}}
+function resetAnimation(){isPlaying=false;cancelAnimationFrame(animationFrame);animationProgress=0;scrubber.value=0;playBtn.innerHTML='&#9654;';renderSpiral()}
+function shareSpiral(){if(!spiralData)return;canvas.toBlob(function(blob){var text='Warming Spiral: '+spiralData.locationName+'\nBaseline: '+spiralData.baselinePeriod+'\nWarming so far: +'+spiralData.maxAnomaly.toFixed(2)+'\u00B0C above baseline\nData: Open-Meteo ERA5\n#WarmingSpiral #ClimateChange';if(navigator.canShare&&blob){var file=new File([blob],'warming-spiral.png',{type:'image/png'});var shareData={title:'Warming Spiral',text:text,files:[file]};if(navigator.canShare(shareData)){navigator.share(shareData).catch(function(e){if(e.name!=='AbortError')fallbackShare(text)});return}}fallbackShare(text)},'image/png')}
+function fallbackShare(text){if(navigator.clipboard){navigator.clipboard.writeText(text).then(function(){showToast('Summary copied to clipboard')}).catch(function(){showToast('Sharing not supported')})}else{showToast('Sharing not supported')}}
+function handleSearch(){var query=searchInput.value.trim();if(!query)return;showLoading('Searching...');searchLocations(query).then(function(results){if(results.length===0){showError('No locations found for "'+query+'". Try different spelling or enter coordinates.');return}displayResults(results);showIdle();resultsDiv.classList.add('visible')}).catch(function(e){showError('Search failed: '+e.message)})}
+function displayResults(results){resultsDiv.innerHTML='';results.forEach(function(r){var item=document.createElement('div');item.className='result-item';var parts=[r.name];if(r.admin1&&r.admin1!==r.name)parts.push(r.admin1);if(r.country)parts.push(r.country);var detailText=parts.slice(1).join(', ');item.innerHTML='<div><div class="name">'+r.name+'</div><div class="detail">'+detailText+'</div></div>';item.addEventListener('click',function(){resultsDiv.classList.remove('visible');loadSpiral(parts.join(', '),r.latitude,r.longitude)});resultsDiv.appendChild(item)})}
+function loadSpiral(name,lat,lon){showLoading('Fetching 85 years of temperature data...');fetchDailyTemps(lat,lon).then(function(raw){loadingText.textContent='Building spiral...';return new Promise(function(resolve){setTimeout(resolve,50)}).then(function(){return processSpiralData(raw,name,lat,lon)})}).then(function(data){spiralData=data;$('location-name').textContent=name;$('location-meta').textContent=lat.toFixed(2)+'\u00B0, '+lon.toFixed(2)+'\u00B0 \u00B7 baseline '+spiralData.baselinePeriod+' \u00B7 '+spiralData.points.length+' months';animationProgress=0;scrubber.value=0;showSpiral();setTimeout(function(){if(!isPlaying)togglePlay()},300)}).catch(function(e){showError(e.message)})}
+searchBtn.addEventListener('click',handleSearch);
+searchInput.addEventListener('keydown',function(e){if(e.key==='Enter')handleSearch()});
+searchInput.addEventListener('input',function(){resultsDiv.classList.remove('visible')});
+coordToggle.addEventListener('click',function(){coordRow.classList.toggle('visible')});
+coordGo.addEventListener('click',function(){var lat=parseFloat(latInput.value);var lon=parseFloat(lonInput.value);if(isNaN(lat)||isNaN(lon)||lat<-90||lat>90||lon<-180||lon>180){showToast('Enter valid coordinates');return}loadSpiral(lat.toFixed(3)+'\u00B0, '+lon.toFixed(3)+'\u00B0',lat,lon)});
+playBtn.addEventListener('click',togglePlay);
+resetBtn.addEventListener('click',resetAnimation);
+shareBtn.addEventListener('click',shareSpiral);
+scrubber.addEventListener('input',function(){if(!spiralData)return;isPlaying=false;cancelAnimationFrame(animationFrame);playBtn.innerHTML='&#9654;';animationProgress=scrubber.value/1000;renderSpiral()});
+window.addEventListener('resize',function(){if(spiralData)resizeCanvas()});
+showIdle();
+</script>
+</body>
+</html>
